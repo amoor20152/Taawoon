@@ -320,13 +320,13 @@
 
     // استبدل القيم التالية ببيانات مشروعك من Firebase Console -> Project settings
     const firebaseConfig = {
-  apiKey: "AIzaSyD4p3bVRKUR8387VDuP7z0KJCcTyLis5-U",
-  authDomain: "data-t-6e388.firebaseapp.com",
-  databaseURL: "https://data-t-6e388-default-rtdb.firebaseio.com",
-  projectId: "data-t-6e388",
-  storageBucket: "data-t-6e388.firebasestorage.app",
-  messagingSenderId: "825235659081",
-  appId: "1:825235659081:web:8b2df7b96d83c87cd4e298"
+      apiKey: "PUT_YOUR_FIREBASE_API_KEY",
+      authDomain: "PUT_YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://PUT_YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "PUT_YOUR_PROJECT",
+      storageBucket: "PUT_YOUR_PROJECT.firebasestorage.app",
+      messagingSenderId: "PUT_YOUR_SENDER_ID",
+      appId: "PUT_YOUR_APP_ID"
     };
 
     const isConfigured = !firebaseConfig.apiKey.startsWith("PUT_YOUR_");
@@ -363,28 +363,55 @@
       const recordsRef = ref(db, `${ROOT_PATH}/recordsById`);
       const dirRef = ref(db, `${ROOT_PATH}/candidatesDirectory`);
 
+      const sanitizeKey = (k) =>
+        String(k || "")
+          .replace(/[.#$\[\]\/]/g, "_")
+          .replace(/\s+/g, " ")
+          .trim();
+
+      const sanitizeValue = (val) => {
+        if (val === undefined || typeof val === "function" || typeof val === "symbol") return "";
+        if (val === null) return "";
+        if (Array.isArray(val)) return val.map(sanitizeValue);
+        if (typeof val === "object") {
+          const out = {};
+          for (const [k, v] of Object.entries(val)) {
+            const cleanKey = sanitizeKey(k);
+            if (!cleanKey || v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+            out[cleanKey] = sanitizeValue(v);
+          }
+          return out;
+        }
+        return val;
+      };
+
       window.cloudBridge = {
         async upsertRecord(record) {
           if (!record?.id || window.__isApplyingRemoteCloud) return;
           setCloudBadge("syncing", "جاري المزامنة...");
           try {
-            await update(ref(db, `${ROOT_PATH}/recordsById/${record.id}`), {
-              ...record,
+            const safeId = sanitizeKey(record.id) || `rec_${Date.now()}`;
+            const cleaned = sanitizeValue(record);
+            await update(ref(db, `${ROOT_PATH}/recordsById/${safeId}`), {
+              ...cleaned,
+              id: safeId,
               updatedAt: Date.now(),
               updatedBy: getActor()
             });
             setCloudBadge("online", "متصل بالسحابة");
           } catch (e) {
-            console.error(e);
+            console.error("UPSERT_ERROR:", e);
             setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
           }
         },
         async deleteRecord(id) {
           if (!id || window.__isApplyingRemoteCloud) return;
           try {
-            await remove(ref(db, `${ROOT_PATH}/recordsById/${id}`));
+            const safeId = sanitizeKey(id);
+            await remove(ref(db, `${ROOT_PATH}/recordsById/${safeId}`));
             setCloudBadge("online", "متصل بالسحابة");
           } catch (e) {
+            console.error("DELETE_ERROR:", e);
             setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
           }
         },
@@ -394,26 +421,46 @@
             await set(recordsRef, null);
             setCloudBadge("online", "متصل بالسحابة");
           } catch (e) {
+            console.error("CLEAR_ERROR:", e);
             setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
           }
         },
         async syncAll(recordsList, dirObj) {
           setCloudBadge("syncing", "جاري رفع الكل...");
           try {
-            const map = {};
             const now = Date.now();
             const actor = getActor();
-            (recordsList || []).forEach(r => {
-              if (r?.id) map[r.id] = { ...r, updatedAt: r.updatedAt || now, updatedBy: actor };
+            const map = {};
+            (recordsList || []).forEach((r, idx) => {
+              if (!r || typeof r !== "object") return;
+              const safeId = sanitizeKey(r.id) || `rec_sync_${now}_${idx}`;
+              const cleaned = sanitizeValue(r);
+              map[safeId] = {
+                ...cleaned,
+                id: safeId,
+                updatedAt: typeof cleaned.updatedAt === "number" ? cleaned.updatedAt : now,
+                updatedBy: actor
+              };
             });
+
+            const cleanDir = {};
+            if (dirObj && typeof dirObj === "object") {
+              for (const [k, v] of Object.entries(dirObj)) {
+                const cleanKey = sanitizeKey(k);
+                if (!cleanKey) continue;
+                cleanDir[cleanKey] = v === undefined || v === null ? "" : String(sanitizeValue(v));
+              }
+            }
+
             await Promise.all([
               set(recordsRef, Object.keys(map).length ? map : null),
-              set(dirRef, dirObj || {})
+              set(dirRef, Object.keys(cleanDir).length ? cleanDir : null)
             ]);
+
             setCloudBadge("online", "متصل بالسحابة");
             window.showToast?.("تمت مزامنة جميع البيانات مع السحابة");
           } catch (e) {
-            console.error(e);
+            console.error("SYNC_ALL_ERROR:", e);
             setCloudBadge("offline", "تعذر المزامنة مع السحابة");
             window.showToast?.("تعذر المزامنة؛ البيانات محفوظة محلياً", true);
           }
