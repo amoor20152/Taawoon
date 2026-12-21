@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة وإدخال بيان السفريات والمهام العلمية (النسخة السحابية الكاملة)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', sans-serif; background-color: #f1f5f9; }
+    .custom-scrollbar::-webkit-scrollbar { width: 7px; height: 7px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    @media print {
+      @page { size: A4 landscape; margin: 8mm; }
+      body { background: #fff !important; }
+      body > :not(#reportModal) { display: none !important; }
+      .no-print { display: none !important; }
+      #reportModal, #reportModal.hidden {
+        position: static !important;
+        display: block !important;
+        background: #fff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      #reportModal > div {
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+      thead { display: table-header-group; }
+      .page-break { page-break-before: always; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-gradient-to-l from-slate-900 via-blue-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+    <div class="w-full max-w-[1920px] mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold">نظام إدخال وإدارة بيان السفريات</h1>
+        <div class="flex flex-wrap items-center gap-2 mt-1">
+          <span class="text-xs text-blue-200/80">النسخة السحابية الكاملة — مزامنة جماعية (Firebase) + تقارير وتوزيع</span>
+          <span id="cloudSyncBadge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            <span>جاري الاتصال بالسحابة...</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="text" id="teamActorInput" placeholder="اسم المدخل (اختياري)"
+          class="bg-slate-800 border border-slate-600 text-white placeholder-slate-400 text-xs px-3 py-2 rounded-lg w-36 outline-none focus:border-blue-400" />
+        <button type="button" onclick="syncLocalToCloudNow()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition">
+          مزامنة الكل الآن
+        </button>
+        <button type="button" onclick="openReportModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition">
+          إنشاء تقرير وتوزيع
+        </button>
+        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition">
+          <span>استيراد Excel</span>
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="importExcel(event)" />
+        </label>
+        <button type="button" onclick="exportToExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition">
+          تصدير Excel
+        </button>
+        <button type="button" onclick="exportTableToWord()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition">
+          تصدير Word
+        </button>
+        <button type="button" onclick="exportBackupJson()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs font-semibold px-3 py-2 rounded-lg transition">
+          نسخة JSON
+        </button>
+        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300 text-xs font-semibold px-3 py-2 rounded-lg transition">
+          <span>استعادة JSON</span>
+          <input type="file" id="jsonBackupInput" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full max-w-[1920px] mx-auto px-4 py-5 flex-1 space-y-6">
+    <!-- Stats -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">إجمالي السجلات</p>
+        <p id="statTotal" class="text-2xl font-extrabold text-slate-800 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">تمت الموافقة</p>
+        <p id="statApproved" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">عدم الموافقة</p>
+        <p id="statRejected" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">قيد الإجراء / لم يرد</p>
+        <p id="statPending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+      </div>
+    </div>
+
+    <!-- Form -->
+    <section id="formSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <div id="formHeaderBar" class="bg-slate-50 border-b border-slate-200 px-6 py-4 rounded-t-2xl flex items-center justify-between">
+        <h2 id="formTitle" class="text-base sm:text-lg font-bold text-slate-800">إضافة سجل جديد في بيان السفريات</h2>
+        <button type="button" onclick="resetForm()" class="text-xs text-slate-500 hover:text-slate-800 underline">تفريغ الحقول</button>
+      </div>
+
+      <form id="travelForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-5">
+        <input type="hidden" id="editIndex" value="-1" />
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-4">
+            <label class="block text-xs font-bold text-slate-700 mb-1">نوع النشاط</label>
+            <input type="text" id="activityType" list="activityTypesList" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-8">
+            <label class="block text-xs font-bold text-slate-700 mb-1">إسم النشاط <span class="text-rose-500">*</span></label>
+            <input type="text" id="activityName" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ البدء (DD/MM/YYYY)</label>
+            <input type="text" id="startDate" dir="ltr" placeholder="DD/MM/YYYY" onblur="finalizeDDMMYYYYInput(this)" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-center outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ الإنتهاء (DD/MM/YYYY)</label>
+            <input type="text" id="endDate" dir="ltr" placeholder="DD/MM/YYYY" onblur="finalizeDDMMYYYYInput(this)" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-center outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">البلد <span class="text-rose-500">*</span></label>
+            <input type="text" id="country" list="countriesList" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">رقم المشروع</label>
+            <input type="text" id="projectNumber" list="projectsDatalist" oninput="this.value=this.value.toUpperCase()" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm uppercase outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-blue-950">بيانات المرشحين (مع الإكمال التلقائي لجهة العمل)</h3>
+            <button type="button" id="addCandidateBtn" onclick="addCandidateBlock()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+              + إضافة مرشح آخر
+            </button>
+          </div>
+          <div id="candidatesContainer" class="space-y-3"></div>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button type="button" id="cancelEditBtn" onclick="resetForm()" class="hidden px-4 py-2 rounded-lg border border-slate-300 text-sm font-bold">إلغاء التعديل</button>
+          <button type="submit" id="submitBtn" class="bg-slate-900 hover:bg-blue-900 text-white text-sm font-bold px-6 py-2.5 rounded-lg">
+            <span id="submitBtnText">حفظ وإضافة للجدول</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <datalist id="activityTypesList">
+      <option value="دورة تدريبية (Training Course)">
+      <option value="ورشة عمل (Workshop)">
+      <option value="اجتماع تنسيقي / فني (Meeting)">
+      <option value="مهمة علمية / أبحاث (Scientific Mission)">
+      <option value="AFRA">
+    </datalist>
+    <datalist id="countriesList">
+      <option value="النمسا"><option value="الصين"><option value="الولايات المتحدة الأمريكية"><option value="فرنسا"><option value="Virtual">
+    </datalist>
+    <datalist id="projectsDatalist"></datalist>
+    <datalist id="candidatesDatalist"></datalist>
+
+    <!-- Table -->
+    <section id="recordsTableSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-base sm:text-lg font-bold">سجل بيان السفريات المدخل</h2>
+          <span id="filteredCountBadge" class="bg-slate-100 text-slate-700 text-xs font-bold px-2.5 py-0.5 rounded-full">0 سجل</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="searchFieldSelect" onchange="renderTable()" class="border border-slate-300 rounded-lg text-xs font-bold px-2.5 py-2 bg-slate-50">
+            <option value="all">كل الخانات</option>
+            <option value="activityName">إسم النشاط</option>
+            <option value="country">البلد</option>
+            <option value="projectNumber">رقم المشروع</option>
+            <option value="candidateName">إسم المرشح</option>
+            <option value="workplace">جهة العمل</option>
+            <option value="notes">ملاحظات</option>
+          </select>
+          <input type="text" id="searchInput" oninput="renderTable()" placeholder="بحث..." class="border border-slate-300 rounded-lg text-xs sm:text-sm px-3 py-2 w-56 outline-none focus:border-blue-500" />
+          <button type="button" onclick="clearAllRecords()" class="text-xs text-rose-600 hover:bg-rose-50 border border-rose-200 font-bold px-3 py-2 rounded-lg">مسح الكل</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto custom-scrollbar max-h-[70vh]">
+        <table class="w-full text-right border-collapse text-xs sm:text-sm">
+          <thead class="bg-slate-800 text-white sticky top-0 z-10">
+            <tr>
+              <th class="py-3 px-3 text-center">#</th>
+              <th class="py-3 px-3">نوع النشاط</th>
+              <th class="py-3 px-3">إسم النشاط</th>
+              <th class="py-3 px-3 text-center">البدء</th>
+              <th class="py-3 px-3 text-center">الإنتهاء</th>
+              <th class="py-3 px-3 text-center">البلد</th>
+              <th class="py-3 px-3 text-center">رقم المشروع</th>
+              <th class="py-3 px-3">إسم المرشح</th>
+              <th class="py-3 px-3">جهة العمل</th>
+              <th class="py-3 px-3">الإجراءات</th>
+              <th class="py-3 px-3">القرار</th>
+              <th class="py-3 px-3">ملاحظات</th>
+              <th class="py-3 px-3 text-center">تحكم</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Full Report & Distribution Modal -->
+  <div id="reportModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 p-3 overflow-y-auto">
+    <div class="max-w-[1600px] mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+      <!-- Top Bar -->
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-bold text-indigo-300">منشئ التقارير والتوزيع:</span>
+          <input type="text" id="repTitleInput" oninput="generateReportContent()" value="تقرير بيان السفريات والمهام العلمية"
+            class="bg-slate-800 text-white text-sm px-3 py-1.5 rounded-lg border border-slate-600 w-72 sm:w-96 outline-none focus:border-indigo-400" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportReportToExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg">تصدير التقرير Excel</button>
+          <button type="button" onclick="exportReportToWord()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg">تصدير التقرير Word</button>
+          <button type="button" onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg">طباعة PDF / A4</button>
+          <button type="button" onclick="closeReportModal()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg">إغلاق</button>
+        </div>
+      </div>
+
+      <!-- Filters & Column Picker -->
+      <div class="bg-slate-50 border-b border-slate-200 p-4 space-y-3 no-print">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">البلد</label>
+            <select id="repFilterCountry" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">رقم المشروع</label>
+            <select id="repFilterProject" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">نوع النشاط</label>
+            <select id="repFilterType" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">حالة الموافقة</label>
+            <select id="repFilterStatus" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white">
+              <option value="">الكل</option>
+              <option value="approved">تمت الموافقة</option>
+              <option value="rejected">عدم الموافقة</option>
+              <option value="pending">قيد الإجراء / لم يرد</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">من تاريخ البدء</label>
+            <input type="date" id="repDateFrom" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">إلى تاريخ البدء</label>
+            <input type="date" id="repDateTo" onchange="generateReportContent()" class="w-full border border-slate-300 rounded-lg text-xs px-2 py-1.5 bg-white" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="font-bold text-slate-700">الأعمدة المعروضة:</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="activityType" checked onchange="generateReportContent()"> نوع النشاط</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="activityName" checked onchange="generateReportContent()"> إسم النشاط</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="startDate" checked onchange="generateReportContent()"> البدء</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="endDate" checked onchange="generateReportContent()"> الإنتهاء</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="country" checked onchange="generateReportContent()"> البلد</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="projectNumber" checked onchange="generateReportContent()"> رقم المشروع</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="candidateName" checked onchange="generateReportContent()"> إسم المرشح</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="workplace" checked onchange="generateReportContent()"> جهة العمل</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="procedure" onchange="generateReportContent()"> الإجراءات</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="decision" onchange="generateReportContent()"> القرار</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="rep-col-chk" value="notes" checked onchange="generateReportContent()"> ملاحظات</label>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-1 text-xs font-bold text-indigo-800 cursor-pointer">
+              <input type="checkbox" id="repShowDistribution" checked onchange="generateReportContent()"> إظهار جداول التوزيع
+            </label>
+            <button type="button" onclick="resetReportFilters()" class="text-xs font-bold text-rose-600 hover:underline px-2">إعادة ضبط الفلاتر</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Printable Area -->
+      <div id="reportPrintArea" class="p-6 space-y-5 bg-white"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white text-sm font-semibold px-4 py-3 rounded-xl shadow-xl">
+    <span id="toastMsg">تم الحفظ</span>
+  </div>
+
+  <!-- Firebase Realtime Sync Module -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getDatabase, ref, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+    // استبدل القيم التالية ببيانات مشروعك من Firebase Console -> Project settings
+    const firebaseConfig = {
+  apiKey: "AIzaSyD4p3bVRKUR8387VDuP7z0KJCcTyLis5-U",
+  authDomain: "data-t-6e388.firebaseapp.com",
+  databaseURL: "https://data-t-6e388-default-rtdb.firebaseio.com",
+  projectId: "data-t-6e388",
+  storageBucket: "data-t-6e388.firebasestorage.app",
+  messagingSenderId: "825235659081",
+  appId: "1:825235659081:web:8b2df7b96d83c87cd4e298"
+    };
+
+    const isConfigured = !firebaseConfig.apiKey.startsWith("PUT_YOUR_");
+    const ROOT_PATH = "travel_statement/v1";
+
+    function setCloudBadge(mode, text) {
+      const badge = document.getElementById("cloudSyncBadge");
+      if (!badge) return;
+      const cls = {
+        online: "bg-emerald-100 text-emerald-900",
+        syncing: "bg-amber-100 text-amber-900",
+        offline: "bg-rose-100 text-rose-900"
+      };
+      const dot = {
+        online: "bg-emerald-600",
+        syncing: "bg-amber-500 animate-pulse",
+        offline: "bg-rose-600"
+      };
+      badge.className = `inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${cls[mode] || cls.offline}`;
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${dot[mode] || dot.offline}"></span><span>${text}</span>`;
+    }
+
+    function getActor() {
+      const el = document.getElementById("teamActorInput");
+      return (el && el.value.trim()) || "team-member";
+    }
+
+    if (!isConfigured) {
+      setCloudBadge("offline", "محلي فقط — أضف إعدادات Firebase");
+      window.cloudBridge = null;
+    } else {
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      const recordsRef = ref(db, `${ROOT_PATH}/recordsById`);
+      const dirRef = ref(db, `${ROOT_PATH}/candidatesDirectory`);
+
+      window.cloudBridge = {
+        async upsertRecord(record) {
+          if (!record?.id || window.__isApplyingRemoteCloud) return;
+          setCloudBadge("syncing", "جاري المزامنة...");
+          try {
+            await update(ref(db, `${ROOT_PATH}/recordsById/${record.id}`), {
+              ...record,
+              updatedAt: Date.now(),
+              updatedBy: getActor()
+            });
+            setCloudBadge("online", "متصل بالسحابة");
+          } catch (e) {
+            console.error(e);
+            setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
+          }
+        },
+        async deleteRecord(id) {
+          if (!id || window.__isApplyingRemoteCloud) return;
+          try {
+            await remove(ref(db, `${ROOT_PATH}/recordsById/${id}`));
+            setCloudBadge("online", "متصل بالسحابة");
+          } catch (e) {
+            setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
+          }
+        },
+        async clearAll() {
+          if (window.__isApplyingRemoteCloud) return;
+          try {
+            await set(recordsRef, null);
+            setCloudBadge("online", "متصل بالسحابة");
+          } catch (e) {
+            setCloudBadge("offline", "أوفلاين — محفوظ محلياً");
+          }
+        },
+        async syncAll(recordsList, dirObj) {
+          setCloudBadge("syncing", "جاري رفع الكل...");
+          try {
+            const map = {};
+            const now = Date.now();
+            const actor = getActor();
+            (recordsList || []).forEach(r => {
+              if (r?.id) map[r.id] = { ...r, updatedAt: r.updatedAt || now, updatedBy: actor };
+            });
+            await Promise.all([
+              set(recordsRef, Object.keys(map).length ? map : null),
+              set(dirRef, dirObj || {})
+            ]);
+            setCloudBadge("online", "متصل بالسحابة");
+            window.showToast?.("تمت مزامنة جميع البيانات مع السحابة");
+          } catch (e) {
+            console.error(e);
+            setCloudBadge("offline", "تعذر المزامنة مع السحابة");
+            window.showToast?.("تعذر المزامنة؛ البيانات محفوظة محلياً", true);
+          }
+        },
+        start() {
+          onValue(recordsRef, (snap) => {
+            const val = snap.val();
+            const list = val && typeof val === "object" ? Object.values(val).filter(Boolean) : [];
+            window.applyRemoteRecordsFromCloud?.(list);
+            setCloudBadge("online", "متصل بالسحابة");
+          }, () => setCloudBadge("offline", "أوفلاين — محفوظ محلياً"));
+
+          onValue(dirRef, (snap) => {
+            const val = snap.val();
+            if (val && typeof val === "object") window.applyRemoteDirectoryFromCloud?.(val);
+          });
+        }
+      };
+      window.cloudBridge.start();
+    }
+  </script>
+
+  <script>
+    const STORAGE_KEY = "travel_statement_records_v3";
+    const CANDIDATES_DB_KEY = "travel_candidates_directory_v1";
+    const COL_LABELS = {
+      activityType: "نوع النشاط",
+      activityName: "إسم النشاط",
+      startDate: "تاريخ البدء",
+      endDate: "تاريخ الإنتهاء",
+      country: "البلد",
+      projectNumber: "رقم المشروع",
+      candidateName: "إسم المرشح",
+      workplace: "جهة العمل",
+      procedure: "الإجراءات",
+      decision: "القرار",
+      notes: "ملاحظات"
+    };
+
+    let records = [];
+    let candidatesDirectory = {};
+    let __idSeq = 1;
+    window.__isApplyingRemoteCloud = false;
+
+    function generateRecordId() {
+      return `rec_${Date.now().toString(36)}_${(__idSeq++).toString(36)}`;
+    }
+
+    function ensureRecordIds() {
+      records.forEach(r => { if (r && !r.id) r.id = generateRecordId(); });
+    }
+
+    function normalizeArabic(t) {
+      return String(t || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      document.getElementById("toastMsg").textContent = msg;
+      el.classList.toggle("bg-rose-900", isErr);
+      el.classList.toggle("bg-slate-900", !isErr);
+      el.classList.remove("translate-y-20", "opacity-0");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => el.classList.add("translate-y-20", "opacity-0"), 3000);
+    }
+
+    function classifyStatus(notes, decision = "") {
+      const n = normalizeArabic(`${notes || ""} ${decision || ""}`);
+      if (n.includes("عدم الموافقه") || n.includes("رفض")) return "rejected";
+      if (n.includes("بعد موعد") || n.includes("بعد الموعد")) return "pending";
+      if (n.includes("موافقه") || n.includes("موافق")) return "approved";
+      return "pending";
+    }
+
+    function parseDDMMYYYY(str) {
+      const m = String(str || "").trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+      if (!m) return null;
+      return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    }
+
+    function finalizeDDMMYYYYInput(el) {
+      const m = el.value.trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+      if (m) {
+        const dd = String(+m[1]).padStart(2, "0");
+        const mm = String(+m[2]).padStart(2, "0");
+        el.value = `${dd}/${mm}/${m[3]}`;
+      }
+    }
+
+    function handleCandidateAutofill(input) {
+      const name = input.value.trim();
+      const card = input.closest(".candidate-card");
+      if (!card) return;
+      const wpInput = card.querySelector('input[name="workplace"]');
+      if (wpInput && !wpInput.value.trim() && candidatesDirectory[name]) {
+        wpInput.value = candidatesDirectory[name];
+      }
+    }
+
+    function addCandidateBlock(d = {}) {
+      const c = document.getElementById("candidatesContainer");
+      const idx = c.children.length;
+      c.insertAdjacentHTML("beforeend", `
+        <div class="candidate-card bg-white rounded-xl border border-slate-200 p-3.5 grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold mb-1">إسم المرشح *</label>
+            <input type="text" name="candidateName" list="candidatesDatalist" required
+              oninput="handleCandidateAutofill(this)" value="${escapeHtml(d.candidateName || "")}"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold mb-1">جهة العمل</label>
+            <input type="text" name="workplace" value="${escapeHtml(d.workplace || "")}"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold mb-1">الإجراءات</label>
+            <input type="text" name="procedure" value="${escapeHtml(d.procedure || "")}"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold mb-1">القرار</label>
+            <input type="text" name="decision" value="${escapeHtml(d.decision || "")}"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold mb-1">ملاحظات</label>
+            <input type="text" name="notes" value="${escapeHtml(d.notes || "")}"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          </div>
+          ${idx > 0 ? `<div class="md:col-span-12 text-left"><button type="button" onclick="this.closest('.candidate-card').remove()" class="text-xs text-rose-600 font-bold">حذف المرشح ×</button></div>` : ""}
+        </div>
+      `);
+    }
+
+    function resetForm() {
+      document.getElementById("travelForm").reset();
+      document.getElementById("editIndex").value = "-1";
+      document.getElementById("formTitle").textContent = "إضافة سجل جديد في بيان السفريات";
+      document.getElementById("submitBtnText").textContent = "حفظ وإضافة للجدول";
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+      document.getElementById("addCandidateBtn").classList.remove("hidden");
+      document.getElementById("candidatesContainer").innerHTML = "";
+      addCandidateBlock();
+    }
+
+    function saveToStorage(opts = {}) {
+      ensureRecordIds();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      localStorage.setItem(CANDIDATES_DB_KEY, JSON.stringify(candidatesDirectory));
+      updateStats();
+      refreshDatalists();
+
+      if (opts.skipCloud || window.__isApplyingRemoteCloud || !window.cloudBridge) return;
+      if (opts.deletedId) window.cloudBridge.deleteRecord(opts.deletedId);
+      else if (opts.clearedAll) window.cloudBridge.clearAll();
+      else if (opts.record) window.cloudBridge.upsertRecord(opts.record);
+      else window.cloudBridge.syncAll(records, candidatesDirectory);
+    }
+
+    function syncLocalToCloudNow() {
+      if (!window.cloudBridge) return showToast("أضف إعدادات Firebase أولاً في الكود", true);
+      saveToStorage({ skipCloud: true });
+      window.cloudBridge.syncAll(records, candidatesDirectory);
+    }
+
+    window.applyRemoteRecordsFromCloud = function(remoteList) {
+      window.__isApplyingRemoteCloud = true;
+      try {
+        if ((!remoteList || remoteList.length === 0) && records.length > 0) return;
+        records = (remoteList || []).map(r => ({ ...r, id: r.id || generateRecordId() }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        updateStats();
+        refreshDatalists();
+        renderTable();
+        if (!document.getElementById("reportModal").classList.contains("hidden")) {
+          populateReportFilters();
+          generateReportContent();
+        }
+      } finally {
+        window.__isApplyingRemoteCloud = false;
+      }
+    };
+
+    window.applyRemoteDirectoryFromCloud = function(remoteDir) {
+      window.__isApplyingRemoteCloud = true;
+      try {
+        candidatesDirectory = { ...candidatesDirectory, ...remoteDir };
+        localStorage.setItem(CANDIDATES_DB_KEY, JSON.stringify(candidatesDirectory));
+        refreshDatalists();
+      } finally {
+        window.__isApplyingRemoteCloud = false;
+      }
+    };
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const editIdx = parseInt(document.getElementById("editIndex").value, 10);
+      const base = {
+        activityType: document.getElementById("activityType").value.trim(),
+        activityName: document.getElementById("activityName").value.trim(),
+        startDate: document.getElementById("startDate").value.trim(),
+        endDate: document.getElementById("endDate").value.trim(),
+        country: document.getElementById("country").value.trim(),
+        projectNumber: document.getElementById("projectNumber").value.trim().toUpperCase()
+      };
+      const entries = [...document.querySelectorAll(".candidate-card")].map(card => {
+        const candidateName = card.querySelector('input[name="candidateName"]').value.trim();
+        const workplace = card.querySelector('input[name="workplace"]').value.trim();
+        if (candidateName && workplace) candidatesDirectory[candidateName] = workplace;
+        return {
+          id: generateRecordId(),
+          ...base,
+          candidateName,
+          workplace,
+          procedure: card.querySelector('input[name="procedure"]').value.trim(),
+          decision: card.querySelector('input[name="decision"]').value.trim(),
+          notes: card.querySelector('input[name="notes"]').value.trim()
+        };
+      });
+
+      if (editIdx >= 0 && editIdx < records.length) {
+        const updated = { ...entries[0], id: records[editIdx].id || generateRecordId() };
+        records[editIdx] = updated;
+        saveToStorage({ record: updated });
+        showToast("تم حفظ التعديل ومزامنته");
+      } else {
+        records.push(...entries);
+        saveToStorage(entries.length === 1 ? { record: entries[0] } : {});
+        showToast(`تمت إضافة ${entries.length} سجل ومزامنته`);
+      }
+      resetForm();
+      renderTable();
+    }
+
+    function editRecord(idx) {
+      const r = records[idx];
+      if (!r) return;
+      document.getElementById("editIndex").value = idx;
+      document.getElementById("formTitle").textContent = `تعديل السجل رقم (${idx + 1})`;
+      document.getElementById("submitBtnText").textContent = "حفظ التعديلات";
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+      document.getElementById("addCandidateBtn").classList.add("hidden");
+      document.getElementById("activityType").value = r.activityType || "";
+      document.getElementById("activityName").value = r.activityName || "";
+      document.getElementById("startDate").value = r.startDate || "";
+      document.getElementById("endDate").value = r.endDate || "";
+      document.getElementById("country").value = r.country || "";
+      document.getElementById("projectNumber").value = r.projectNumber || "";
+      document.getElementById("candidatesContainer").innerHTML = "";
+      addCandidateBlock(r);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function deleteRecord(idx) {
+      if (!confirm("حذف هذا السجل؟")) return;
+      const deletedId = records[idx]?.id;
+      records.splice(idx, 1);
+      saveToStorage({ deletedId });
+      renderTable();
+      showToast("تم حذف السجل", true);
+    }
+
+    function clearAllRecords() {
+      if (!records.length || !confirm("مسح جميع السجلات للجميع؟")) return;
+      records = [];
+      saveToStorage({ clearedAll: true });
+      renderTable();
+      showToast("تم مسح جميع السجلات", true);
+    }
+
+    function updateStats() {
+      let a = 0, r = 0, p = 0;
+      records.forEach(x => {
+        const s = classifyStatus(x.notes, x.decision);
+        if (s === "approved") a++; else if (s === "rejected") r++; else p++;
+      });
+      document.getElementById("statTotal").textContent = records.length;
+      document.getElementById("statApproved").textContent = a;
+      document.getElementById("statRejected").textContent = r;
+      document.getElementById("statPending").textContent = p;
+    }
+
+    function refreshDatalists() {
+      const ps = [...new Set(records.map(r => (r.projectNumber || "").trim()).filter(Boolean))].sort();
+      document.getElementById("projectsDatalist").innerHTML = ps.map(p => `<option value="${escapeHtml(p)}">`).join("");
+      const cands = Object.keys(candidatesDirectory).sort();
+      document.getElementById("candidatesDatalist").innerHTML = cands.map(c => `<option value="${escapeHtml(c)}">`).join("");
+    }
+
+    function renderTable() {
+      const q = normalizeArabic(document.getElementById("searchInput").value);
+      const field = document.getElementById("searchFieldSelect").value;
+      const rows = records
+        .map((rec, idx) => ({ rec, idx }))
+        .filter(({ rec }) => !q || (field === "all" ? Object.values(rec).some(v => normalizeArabic(v).includes(q)) : normalizeArabic(rec[field]).includes(q)));
+
+      document.getElementById("filteredCountBadge").textContent = `${rows.length} سجل`;
+      const tbody = document.getElementById("recordsTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center text-slate-400">لا توجد سجلات</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(({ rec, idx }, i) => `
+        <tr class="hover:bg-blue-50/40">
+          <td class="py-2.5 px-3 text-center font-bold text-slate-500">${i + 1}</td>
+          <td class="py-2.5 px-3">${escapeHtml(rec.activityType || "-")}</td>
+          <td class="py-2.5 px-3 font-semibold">${escapeHtml(rec.activityName || "-")}</td>
+          <td class="py-2.5 px-3 text-center" dir="ltr">${escapeHtml(rec.startDate || "-")}</td>
+          <td class="py-2.5 px-3 text-center" dir="ltr">${escapeHtml(rec.endDate || "-")}</td>
+          <td class="py-2.5 px-3 text-center font-bold text-blue-900">${escapeHtml(rec.country || "-")}</td>
+          <td class="py-2.5 px-3 text-center font-bold text-indigo-800">${escapeHtml(rec.projectNumber || "-")}</td>
+          <td class="py-2.5 px-3 font-bold">${escapeHtml(rec.candidateName || "-")}</td>
+          <td class="py-2.5 px-3">${escapeHtml(rec.workplace || "-")}</td>
+          <td class="py-2.5 px-3">${escapeHtml(rec.procedure || "-")}</td>
+          <td class="py-2.5 px-3">${escapeHtml(rec.decision || "-")}</td>
+          <td class="py-2.5 px-3">${escapeHtml(rec.notes || "-")}</td>
+          <td class="py-2.5 px-3 text-center whitespace-nowrap">
+            <button onclick="editRecord(${idx})" class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded">تعديل</button>
+            <button onclick="deleteRecord(${idx})" class="text-xs font-bold text-rose-700 bg-rose-50 px-2 py-1 rounded">حذف</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    // ===== Report & Distribution Logic =====
+    function populateReportFilters() {
+      const fill = (id, vals) => {
+        const el = document.getElementById(id);
+        const cur = el.value;
+        el.innerHTML = `<option value="">الكل</option>` + vals.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+        if (vals.includes(cur)) el.value = cur;
+      };
+      fill("repFilterCountry", [...new Set(records.map(r => (r.country || "").trim()).filter(Boolean))].sort());
+      fill("repFilterProject", [...new Set(records.map(r => (r.projectNumber || "").trim()).filter(Boolean))].sort());
+      fill("repFilterType", [...new Set(records.map(r => (r.activityType || "").trim()).filter(Boolean))].sort());
+    }
+
+    function resetReportFilters() {
+      ["repFilterCountry", "repFilterProject", "repFilterType", "repFilterStatus", "repDateFrom", "repDateTo"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      generateReportContent();
+    }
+
+    function getFilteredReportRecords() {
+      const country = document.getElementById("repFilterCountry").value;
+      const project = document.getElementById("repFilterProject").value;
+      const type = document.getElementById("repFilterType").value;
+      const status = document.getElementById("repFilterStatus").value;
+      const dFrom = document.getElementById("repDateFrom").value ? new Date(document.getElementById("repDateFrom").value) : null;
+      const dTo = document.getElementById("repDateTo").value ? new Date(document.getElementById("repDateTo").value) : null;
+
+      return records.filter(r => {
+        if (country && (r.country || "").trim() !== country) return false;
+        if (project && (r.projectNumber || "").trim() !== project) return false;
+        if (type && (r.activityType || "").trim() !== type) return false;
+        if (status && classifyStatus(r.notes, r.decision) !== status) return false;
+        if (dFrom || dTo) {
+          const dt = parseDDMMYYYY(r.startDate);
+          if (!dt) return false;
+          if (dFrom && dt < dFrom) return false;
+          if (dTo && dt > dTo) return false;
+        }
+        return true;
+      });
+    }
+
+    function getSelectedReportCols() {
+      return [...document.querySelectorAll(".rep-col-chk:checked")].map(el => el.value);
+    }
+
+    function buildDistributionMap(list, key) {
+      const map = {};
+      list.forEach(r => {
+        const k = (r[key] || "").trim() || "غير محدد";
+        map[k] = (map[k] || 0) + 1;
+      });
+      return Object.entries(map).sort((a, b) => b[1] - a[1]);
+    }
+
+    function renderDistributionCard(title, entries, total) {
+      const rows = entries.map(([k, v]) => {
+        const pct = total ? Math.round((v / total) * 100) : 0;
+        return `
+          <tr>
+            <td class="border border-slate-200 px-2 py-1 text-xs font-semibold">${escapeHtml(k)}</td>
+            <td class="border border-slate-200 px-2 py-1 text-xs text-center font-bold">${v}</td>
+            <td class="border border-slate-200 px-2 py-1 text-xs text-center text-slate-600">${pct}%</td>
+          </tr>
+        `;
+      }).join("");
+      return `
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <div class="bg-slate-800 text-white text-xs font-bold px-3 py-1.5">${escapeHtml(title)}</div>
+          <table class="w-full border-collapse">
+            <thead class="bg-slate-100 text-[11px]">
+              <tr><th class="border border-slate-200 px-2 py-1 text-right">البند</th><th class="border border-slate-200 px-2 py-1 text-center w-14">العدد</th><th class="border border-slate-200 px-2 py-1 text-center w-14">%</th></tr>
+            </thead>
+            <tbody>${rows || `<tr><td colspan="3" class="p-2 text-center text-xs text-slate-400">لا توجد بيانات</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function openReportModal() {
+      populateReportFilters();
+      document.getElementById("reportModal").classList.remove("hidden");
+      generateReportContent();
+    }
+
+    function closeReportModal() {
+      document.getElementById("reportModal").classList.add("hidden");
+    }
+
+    function generateReportContent() {
+      const title = document.getElementById("repTitleInput").value.trim() || "تقرير بيان السفريات";
+      const list = getFilteredReportRecords();
+      const cols = getSelectedReportCols();
+      const showDist = document.getElementById("repShowDistribution").checked;
+
+      let a = 0, rej = 0, pend = 0;
+      list.forEach(x => {
+        const s = classifyStatus(x.notes, x.decision);
+        if (s === "approved") a++; else if (s === "rejected") rej++; else pend++;
+      });
+
+      const headerHtml = `<th class="border border-slate-400 p-2 text-center w-10">م</th>` +
+        cols.map(c => `<th class="border border-slate-400 p-2">${escapeHtml(COL_LABELS[c])}</th>`).join("");
+
+      const rowsHtml = list.map((r, i) => `
+        <tr class="${i % 2 ? "bg-slate-50" : "bg-white"}">
+          <td class="border border-slate-300 p-1.5 text-center font-bold">${i + 1}</td>
+          ${cols.map(c => `<td class="border border-slate-300 p-1.5">${escapeHtml(r[c] || "-")}</td>`).join("")}
+        </tr>
+      `).join("");
+
+      const distHtml = showDist ? `
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+          ${renderDistributionCard("التوزيع حسب البلد", buildDistributionMap(list, "country"), list.length)}
+          ${renderDistributionCard("التوزيع حسب رقم المشروع", buildDistributionMap(list, "projectNumber"), list.length)}
+          ${renderDistributionCard("التوزيع حسب نوع النشاط", buildDistributionMap(list, "activityType"), list.length)}
+          ${renderDistributionCard("التوزيع حسب جهة العمل", buildDistributionMap(list, "workplace"), list.length)}
+        </div>
+      ` : "";
+
+      document.getElementById("reportPrintArea").innerHTML = `
+        <div class="text-center border-b-2 border-slate-800 pb-3">
+          <h3 class="text-xl font-extrabold text-slate-900">${escapeHtml(title)}</h3>
+          <p class="text-xs text-slate-500 mt-1">تاريخ التقرير: ${new Date().toLocaleDateString("ar-EG")} | عدد السجلات المطابقة: ${list.length}</p>
+        </div>
+
+        <div class="grid grid-cols-4 gap-3 text-center">
+          <div class="bg-slate-100 rounded-lg p-2.5 border border-slate-200"><div class="text-[11px] text-slate-600 font-bold">الإجمالي</div><div class="text-xl font-extrabold">${list.length}</div></div>
+          <div class="bg-emerald-50 rounded-lg p-2.5 border border-emerald-200"><div class="text-[11px] text-emerald-700 font-bold">موافقة</div><div class="text-xl font-extrabold text-emerald-700">${a}</div></div>
+          <div class="bg-rose-50 rounded-lg p-2.5 border border-rose-200"><div class="text-[11px] text-rose-700 font-bold">عدم موافقة</div><div class="text-xl font-extrabold text-rose-700">${rej}</div></div>
+          <div class="bg-amber-50 rounded-lg p-2.5 border border-amber-200"><div class="text-[11px] text-amber-700 font-bold">قيد الإجراء</div><div class="text-xl font-extrabold text-amber-700">${pend}</div></div>
+        </div>
+
+        ${distHtml}
+
+        <div class="mt-4 overflow-x-auto">
+          <table class="w-full border-collapse text-xs">
+            <thead class="bg-slate-900 text-white"><tr>${headerHtml}</tr></thead>
+            <tbody>${rowsHtml || `<tr><td colspan="${cols.length + 1}" class="p-6 text-center text-slate-400">لا توجد سجلات تطابق الفلاتر المختارة</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // ===== Import / Export =====
+    function importExcel(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+        const imported = rows.slice(1).filter(r => r.some(Boolean)).map(r => {
+          const candidateName = String(r[7] || "").trim();
+          const workplace = String(r[8] || "").trim();
+          if (candidateName && workplace) candidatesDirectory[candidateName] = workplace;
+          return {
+            id: generateRecordId(),
+            activityType: String(r[1] || "").trim(),
+            activityName: String(r[2] || "").trim(),
+            startDate: String(r[3] || "").trim(),
+            endDate: String(r[4] || "").trim(),
+            country: String(r[5] || "").trim(),
+            projectNumber: String(r[6] || "").trim().toUpperCase(),
+            candidateName,
+            workplace,
+            procedure: String(r[9] || "").trim(),
+            decision: String(r[10] || "").trim(),
+            notes: String(r[11] || "").trim()
+          };
+        });
+        records.push(...imported);
+        saveToStorage();
+        renderTable();
+        showToast(`تم استيراد ${imported.length} سجل`);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    async function exportExcelFromList(list, cols, filenamePrefix) {
+      if (!list.length) return showToast("لا توجد بيانات للتصدير", true);
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("بيان السفريات");
+      ws.views = [{ rightToLeft: true }];
+      ws.addRow(["م", ...cols.map(c => COL_LABELS[c])]);
+      ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
+      list.forEach((r, i) => ws.addRow([i + 1, ...cols.map(c => r[c] || "")]));
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+    }
+
+    function exportToExcel() {
+      exportExcelFromList(records, Object.keys(COL_LABELS), "بيان_السفريات");
+    }
+
+    function exportReportToExcel() {
+      exportExcelFromList(getFilteredReportRecords(), getSelectedReportCols(), "تقرير_بيان_السفريات");
+    }
+
+    function exportWordFromList(list, cols, title, filenamePrefix) {
+      if (!list.length) return showToast("لا توجد بيانات للتصدير", true);
+      const ths = `<th>م</th>` + cols.map(c => `<th>${escapeHtml(COL_LABELS[c])}</th>`).join("");
+      const trs = list.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(c => `<td>${escapeHtml(r[c] || "")}</td>`).join("")}</tr>`).join("");
+      const html = `<html xmlns:w="urn:schemas-microsoft-com:office:word" dir="rtl"><meta charset="utf-8"><style>@page{size:29.7cm 21cm;mso-page-orientation:landscape;}table{border-collapse:collapse;width:100%;font-family:Cairo,Arial}th{background:#1e293b;color:#fff;padding:5px;border:1px solid #475569}td{border:1px solid #64748b;padding:4px}</style><h2 style="text-align:center">${escapeHtml(title)}</h2><table><tr>${ths}</tr>${trs}</table></html>`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\ufeff", html], { type: "application/msword" }));
+      a.download = `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.doc`;
+      a.click();
+    }
+
+    function exportTableToWord() {
+      exportWordFromList(records, Object.keys(COL_LABELS), "بيان السفريات والمهام العلمية", "بيان_السفريات");
+    }
+
+    function exportReportToWord() {
+      const title = document.getElementById("repTitleInput").value.trim() || "تقرير بيان السفريات";
+      exportWordFromList(getFilteredReportRecords(), getSelectedReportCols(), title, "تقرير_بيان_السفريات");
+    }
+
+    function exportBackupJson() {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ records, candidatesDirectory }, null, 2)], { type: "application/json" }));
+      a.download = `نسخة_احتياطية_السفريات_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importBackupJson(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const d = JSON.parse(e.target.result);
+        if (!Array.isArray(d.records)) return showToast("ملف غير صالح", true);
+        records = d.records.map(r => ({ ...r, id: r.id || generateRecordId() }));
+        if (d.candidatesDirectory) candidatesDirectory = d.candidatesDirectory;
+        saveToStorage();
+        renderTable();
+        showToast("تمت الاستعادة بنجاح");
+      };
+      reader.readAsText(file);
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      try {
+        const s = localStorage.getItem(STORAGE_KEY);
+        if (s) records = JSON.parse(s);
+        ensureRecordIds();
+        const d = localStorage.getItem(CANDIDATES_DB_KEY);
+        if (d) candidatesDirectory = JSON.parse(d);
+      } catch (_) {}
+      resetForm();
+      updateStats();
+      refreshDatalists();
+      renderTable();
+    });
+  </script>
+</body>
+</html>
