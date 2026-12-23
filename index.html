@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>النظام الموحد — المتدربين والسفريات والمشاريع البحثية</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #0f4c81;
+      --primary-hover: #0b375e;
+      --border: #cbd5e1;
+      --danger: #b91c1c;
+      --success: #15803d;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    #auth-overlay {
+      display: none !important;
+    }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.88rem;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      width: 100%;
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    header.topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.1rem;
+      color: var(--primary);
+    }
+    .sync-status {
+      font-size: 0.84rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: var(--text);
+    }
+    .sync-status.ok { background: #dcfce7; color: var(--success); }
+    .sync-status.err { background: #fee2e2; color: var(--danger); }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 14px 20px 0;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      background: #e2e8f0;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--primary);
+    }
+
+    main.container {
+      background: var(--card);
+      margin: 0 20px 28px;
+      border: 1px solid var(--border);
+      border-radius: 0 10px 10px 10px;
+      padding: 20px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: right;
+      vertical-align: middle;
+    }
+    th { background: #f1f5f9; font-weight: 700; }
+
+    @media print {
+      #auth-overlay, header.topbar, .tabs, .form-grid, .toolbar, .no-print {
+        display: none !important;
+      }
+      main.container {
+        margin: 0;
+        border: none;
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="auth-overlay" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+      <span class="brand-title">النظام الموحد للمتابعة والإحصاء</span>
+      <span id="sync-badge" class="sync-status">جاري الاتصال...</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <span id="user-info" style="font-size:0.88rem; color:var(--muted);">دخول مجهول</span>
+      <button class="btn btn-outline" type="button" onclick="window.print()">طباعة التقرير</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="أقسام النظام">
+    <button class="tab-btn active" data-tab="trainees">بيان المتدربين</button>
+    <button class="tab-btn" data-tab="travel">بيان السفريات والمهام العلمية</button>
+    <button class="tab-btn" data-tab="research">المشاريع البحثية</button>
+  </nav>
+
+  <main class="container">
+    <section id="panel-trainees" class="tab-panel active">
+      <form id="form-trainees" class="form-grid">
+        <div class="field">
+          <label>اسم المرشح / المتدرب</label>
+          <input name="nominee" required placeholder="يُحذف د. و أ.د تلقائياً" />
+        </div>
+        <div class="field">
+          <label>الجهة / البرنامج</label>
+          <input name="program" required />
+        </div>
+        <div class="field">
+          <label>التاريخ (DD/MM/YYYY)</label>
+          <input name="date" required placeholder="23/12/2026" />
+        </div>
+        <div class="field" style="display:flex; align-items:flex-end;">
+          <button class="btn btn-primary" type="submit">حفظ ومزامنة</button>
+        </div>
+      </form>
+      <div class="toolbar">
+        <input id="search-trainees" placeholder="بحث في المتدربين..." style="max-width:300px; padding:8px 12px; border:1px solid var(--border); border-radius:8px;" />
+        <span id="count-trainees" style="font-size:0.9rem; color:var(--muted);">0 سجل</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الاسم</th>
+              <th>الجهة / البرنامج</th>
+              <th>التاريخ</th>
+              <th>آخر تحديث بواسطة</th>
+              <th class="no-print">إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-trainees"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="panel-travel" class="tab-panel">
+      <form id="form-travel" class="form-grid">
+        <div class="field">
+          <label>اسم المسافر / الموفد</label>
+          <input name="nominee" required placeholder="يُحذف د. و أ.د تلقائياً" />
+        </div>
+        <div class="field">
+          <label>الوجهة / المهمة العلمية</label>
+          <input name="destination" required />
+        </div>
+        <div class="field">
+          <label>تاريخ السفر (DD/MM/YYYY)</label>
+          <input name="date" required placeholder="23/12/2026" />
+        </div>
+        <div class="field" style="display:flex; align-items:flex-end;">
+          <button class="btn btn-primary" type="submit">حفظ ومزامنة</button>
+        </div>
+      </form>
+      <div class="toolbar">
+        <input id="search-travel" placeholder="بحث في السفريات..." style="max-width:300px; padding:8px 12px; border:1px solid var(--border); border-radius:8px;" />
+        <span id="count-travel" style="font-size:0.9rem; color:var(--muted);">0 سجل</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الاسم</th>
+              <th>الوجهة / المهمة</th>
+              <th>التاريخ</th>
+              <th>آخر تحديث بواسطة</th>
+              <th class="no-print">إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-travel"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="panel-research" class="tab-panel">
+      <form id="form-research" class="form-grid">
+        <div class="field">
+          <label>عنوان المشروع البحثي</label>
+          <input name="title" required />
+        </div>
+        <div class="field">
+          <label>الباحث الرئيسي</label>
+          <input name="lead" required placeholder="يُحذف د. و أ.د تلقائياً" />
+        </div>
+        <div class="field">
+          <label>تاريخ البدء (DD/MM/YYYY)</label>
+          <input name="date" required placeholder="23/12/2026" />
+        </div>
+        <div class="field" style="display:flex; align-items:flex-end;">
+          <button class="btn btn-primary" type="submit">حفظ ومزامنة</button>
+        </div>
+      </form>
+      <div class="toolbar">
+        <input id="search-research" placeholder="بحث في المشاريع..." style="max-width:300px; padding:8px 12px; border:1px solid var(--border); border-radius:8px;" />
+        <span id="count-research" style="font-size:0.9rem; color:var(--muted);">0 سجل</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>عنوان المشروع</th>
+              <th>الباحث الرئيسي</th>
+              <th>التاريخ</th>
+              <th>آخر تحديث بواسطة</th>
+              <th class="no-print">إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-research"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      signInAnonymously
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDg_IGhjQAgVjzGABUrvj7upMbCnIzlyH4",
+      authDomain: "project1-f3a80.firebaseapp.com",
+      projectId: "project1-f3a80",
+      storageBucket: "project1-f3a80.firebasestorage.app",
+      messagingSenderId: "585938580273",
+      appId: "1:585938580273:web:9f67490c168f9c59ded810"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const COLLECTIONS = {
+      trainees: "trainees_records",
+      travel: "travel_missions",
+      research: "research_projects"
+    };
+
+    const state = {
+      user: null,
+      role: "admin",
+      records: { trainees: [], travel: [], research: [] },
+      unsubs: [],
+      isSigningIn: false,
+      subscribed: false
+    };
+
+    const syncBadge = document.getElementById("sync-badge");
+    const userInfo = document.getElementById("user-info");
+    const authOverlay = document.getElementById("auth-overlay");
+
+    function stripHonorifics(name = "") {
+      return name
+        .replace(/^(أ\.?\s*د\.?|د\.?|prof\.?|dr\.?)\s+/i, "")
+        .trim();
+    }
+
+    function parseDateValue(dmy = "") {
+      const m = dmy.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (!m) return 0;
+      return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+    }
+
+    function setSyncStatus(text, type = "") {
+      syncBadge.textContent = text;
+      syncBadge.className = `sync-status ${type}`.trim();
+    }
+
+    function canWrite() {
+      return Boolean(state.user);
+    }
+
+    function canDelete() {
+      return Boolean(state.user);
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click",
